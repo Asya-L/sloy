@@ -40,7 +40,7 @@ async function save(fn,msg){
   }finally{busy=false}
 }
 function account(){
-  popup('Личный кабинет',`<h3>${esc(auth.email)}</h3><p>Данные хранятся в облаке. При обновлении или закрытии страницы нужно будет войти снова.</p>
+  popup('Личный кабинет',`<h3>${esc(auth.email)}</h3><p>Вход сохранён в этом браузере. На чужом устройстве нажмите «Выйти из кабинета», когда закончите работу.</p>
     ${btn('refresh','Обновить данные','reset','pick-row')}${btn('rates','Настройки расчёта','adjust','pick-row')}${btn('logout','Выйти из кабинета','logout','pick-row')}`)
 }
 const authReturn='https://asya-l.github.io/sloy/'
@@ -109,6 +109,7 @@ function gate(mode='login',prefill='',message='',note=''){
           <div class="login-error" role="alert" ${message?'':'hidden'}>${esc(message)}</div>
           <button type="submit" class="btn solid full">${label}${icon('right',18)}</button>
           <div class="access-links">${link}</div>
+          ${mode==='login'?'<small>Вход сохранится в этом браузере до выхода из кабинета.</small>':''}
         </form>
       </div>
     </article>
@@ -124,9 +125,10 @@ function locked(message=''){
   gate('login','',message)
 }
 async function logout(){
+  const activeAuth=$('#access')?.dataset.mode==='reset'?mailAuth:cloud.auth
   locked()
   $$('#access input,#access button').forEach(el=>el.disabled=true)
-  try{await cloud.auth.signOut({scope:'local'})}finally{location.replace(location.pathname)}
+  try{await activeAuth.signOut({scope:'local'})}finally{location.replace(location.pathname)}
 }
 async function openWorkspace(user){
   currentUser=user
@@ -151,18 +153,22 @@ async function handleAccess(){
   $$('button,input',form).forEach(b=>b.disabled=true)
   submit.textContent=({login:'Входим…',signup:'Создаём аккаунт…',forgot:'Отправляем…',reset:'Сохраняем…',retry:'Загружаем…'})[mode]
   try{
-    if(mode==='retry')return await openWorkspace(currentUser)
+    if(mode==='retry')return currentUser?await openWorkspace(currentUser):await restoreWorkspace()
     if(mode==='forgot'){
       const {error}=await cloud.auth.resetPasswordForEmail(email,{redirectTo:authReturn})
       if(error)throw error
       return gate('login',email,'','Если аккаунт существует, на почту придёт ссылка для смены пароля. Проверьте также папку «Спам».')
     }
     if(mode==='reset'){
-      const {data,error}=await cloud.auth.updateUser({password})
+      const {data,error}=await mailAuth.updateUser({password})
       if(error||!data?.user?.email)throw error
       if(!form.isConnected)return
+      const {data:{session}}=await mailAuth.getSession()
+      const result=session&&await cloud.auth.setSession(session)
+      await mailAuth.dispose()
+      if(!result?.data?.user)return gate('login',data.user.email,'','Пароль изменён. Войдите с новым паролем.')
       notify('Пароль изменён')
-      return await openWorkspace(data.user)
+      return await openWorkspace(result.data.user)
     }
     const signup=mode==='signup'
     const {data,error}=signup?
@@ -181,21 +187,44 @@ async function handleAccess(){
     $$('button,input',form).forEach(b=>b.disabled=false)
   }
 }
-async function initAccess(){
-  if(!authLink)return gate()
+async function restoreWorkspace(){
   try{
     const {data,error}=await cloud.auth.getSession()
+    if(error)throw error
+    if(!data.session)return gate()
+    // Проверяем пользователя на сервере перед открытием сохранённого кабинета.
+    const {data:verified,error:failed}=await cloud.auth.getUser()
+    if(failed)throw failed
+    if(!verified.user?.email)return locked('Войдите в кабинет ещё раз.')
+    return await openWorkspace(verified.user)
+  }catch(e){
+    if([401,403].includes(e?.status)||['bad_jwt','session_not_found','user_not_found','refresh_token_not_found','refresh_token_already_used'].includes(e?.code)){
+      await cloud.auth.signOut({scope:'local'}).catch(()=>{})
+      return locked('Сеанс истёк. Войдите снова.')
+    }
+    gate('retry','','Не удалось проверить вход. Проверьте подключение и повторите попытку.')
+  }
+}
+async function initAccess(){
+  if(!authLink)return restoreWorkspace()
+  try{
+    if(!mailAuth)return locked(expiredLink)
+    const {data,error}=await mailAuth.getSession()
     const user=data?.session?.user
     if(error||!user?.email)return locked(expiredLink)
     if(authLink==='recovery')return gate('reset',user.email)
     // После подтверждения почты пользователь сам входит в нужную мастерскую.
-    await cloud.auth.signOut({scope:'local'})
+    await mailAuth.signOut({scope:'local'})
     gate('login',user.email,'','Почта подтверждена. Войдите с паролем, который указали при регистрации.')
   }catch{locked(expiredLink)}
   finally{history.replaceState(null,'',location.pathname)}
 }
-cloud.auth.onAuthStateChange(event=>{
-  if(event==='SIGNED_OUT'&&(currentUser||$('#access')?.dataset.mode==='reset'))locked('Сеанс завершён. Войдите снова.')
+cloud.auth.onAuthStateChange((event,session)=>{
+  if(event==='SIGNED_OUT'&&(currentUser||$('#access')?.dataset.mode==='retry'))locked('Сеанс завершён. Войдите снова.')
+  if(currentUser&&session?.user?.id&&session.user.id!==currentUser.id){
+    locked('Аккаунт изменился в другой вкладке.')
+    location.reload()
+  }
 })
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()})
 window.addEventListener('pagehide',()=>{locked()})
