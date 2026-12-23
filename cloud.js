@@ -87,6 +87,11 @@ function gate(message='',prefill=''){
       </div>
     </article>
     </section>`
+  if(!mailReady){
+    $('#email').disabled=true
+    $('#access button').disabled=true
+    $('#access small').textContent='Отправка кодов пока не подключена. Вход временно недоступен.'
+  }
   if(emailForCode&&!currentUser){
     $('#code').focus()
     limitTimer=setInterval(cooldown,1000);cooldown()
@@ -109,7 +114,7 @@ async function logout(){
 }
 async function handleAccess(resend=false){
   const form=$('#access')
-  if(!form||form.dataset.sending)return
+  if(!mailReady||!form||form.dataset.sending)return
   const feedback=$('.login-error',form)
   const submit=$('button[type="submit"]',form)
   const label=submit.innerHTML
@@ -122,7 +127,7 @@ async function handleAccess(resend=false){
     if(!emailForCode||resend){
       const email=resend?emailForCode:$('#email').value.trim().toLowerCase()
       submit.textContent='Отправляем код…'
-      const {error:e}=await cloud.auth.signInWithOtp({email,options:{shouldCreateUser:true}})
+      const {error:e}=await cloud.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:'https://asya-l.github.io/sloy/'}})
       if(e)throw Error(otpMessage(e))
       emailForCode=email
       resendUntil=Date.now()+60000
