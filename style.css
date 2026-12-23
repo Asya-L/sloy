@@ -260,7 +260,7 @@ textarea{padding:10px;min-height:70px;resize:vertical}
 #cost,.big,.detail b,#profit{font-variant-numeric:tabular-nums}
 .layout{padding-bottom:30px}
 .gate{min-height:100vh;min-height:100svh;display:grid;place-items:center;padding:36px 0}
-.gate-card{width:min(100%,800px);background:linear-gradient(125deg,#fffdf9,#fcf5ee);padding:0 0 42px;overflow:hidden;border-radius:34px;box-shadow:0 23px 65px -24px #70563f55,0 6px 12px #866a4921,inset 2px 2px 2px #fff}
+.gate-card{width:min(100%,740px);background:linear-gradient(125deg,#fffdf9,#fcf5ee);padding:0 0 33px;overflow:hidden;border-radius:34px;box-shadow:0 23px 65px -24px #70563f55,0 6px 12px #866a4921,inset 2px 2px 2px #fff}
 .gate-art{width:100%;aspect-ratio:4/1;background:url(./assets/cover.webp) center center/cover no-repeat;position:relative}
 .gate-art:after{content:'';position:absolute;inset:0;box-shadow:inset 0 1px 3px #ffffff90}
 .gate-body{max-width:458px;margin:0 auto;text-align:center;padding:31px 20px 0}
@@ -272,9 +272,12 @@ textarea{padding:10px;min-height:70px;resize:vertical}
 #access .control,#access .solid{min-height:51px;border-radius:16px;font-size:16px}
 #access input{font-size:16px}
 #access .link{font-size:13px}
-#access small{font-size:13px;line-height:1.45;text-align:center;color:#756f66;max-width:306px;justify-self:center}
-#access #code{letter-spacing:.18em;font-size:21px}
-#access #code::placeholder{letter-spacing:normal;font-size:15px}
+#access .access-links{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 7px;color:#68635e;font-size:14px}
+#access .access-links .link{min-height:32px;font-size:14px}
+#access .password-control{padding-right:7px}
+#access .password-control button{width:39px;height:39px}
+#access .solid{margin-top:5px}
+.login-note{border-radius:14px;background:#dff2e9;padding:11px 14px;color:#24574e;font-size:14px}
 #access button:disabled{opacity:.68;cursor:default;transform:none}
 .login-error{border-radius:14px;background:#ffe8df;padding:11px 14px;color:#852d21;font-size:14px}
 @media(max-width:600px){
@@ -283,4 +286,11 @@ textarea{padding:10px;min-height:70px;resize:vertical}
  .gate-body{padding:25px 22px 0}.gate .brand{margin-bottom:16px}
  .gate-body>p{font-size:14px}
  #access .line{flex-wrap:wrap}
+}
+@media(max-height:800px){
+ .gate{padding:14px 0}.gate-card{padding-bottom:18px}
+ .gate-art{max-height:21vh}.gate-body{padding-top:18px}
+ .gate .brand{margin-bottom:10px}
+ .gate-body>p{margin:8px auto 16px}
+ #access{gap:12px}
 }

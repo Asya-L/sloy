@@ -16,12 +16,8 @@ async function handleClick(el){
     case 'account':return account()
     case 'logout':return logout()
     case 'refresh':return loadWorkspace(currentUser)
-    case 'resend':return handleAccess(true)
-    case 'change-email':{
-      const old=emailForCode
-      emailForCode=''
-      return gate('',old)
-    }
+    case 'access-mode':return gate(key,$('#email').value.trim())
+    case 'show-password':return togglePassword(el)
     case 'rates':return rates()
     case 'fresh':newDraft();go('calc');$('#pname').focus();return
     case 'reset':newDraft(lookup('cube',d.id));renderCalc();return
@@ -96,6 +92,7 @@ document.addEventListener('submit',async ev=>{
 })
 document.addEventListener('input',ev=>{
   const el=ev.target
+  if(el.closest('#access'))return
   if(el.dataset.number){
     let cleaned=el.value.replace(/[^\d.,]/g,'').replace(/([.,]\d*)[.,]/g,'$1')
     if(el.dataset.number==='numeric')cleaned=cleaned.split(/[.,]/)[0]
@@ -146,4 +143,4 @@ document.addEventListener('focusout',ev=>{
 })
 if(typeof cloud==='undefined'){
   $('#main').textContent='Не удалось подключить модуль входа. Обновите страницу.'
-}else{gate()}
+}else{initAccess()}

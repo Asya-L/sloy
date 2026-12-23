@@ -1,18 +1,18 @@
 'use strict';
 const workspaceTable='sloy_workspaces'
 const conflict='Расчёты уже изменились на другом устройстве. В меню профиля выберите «Обновить данные».'
-let emailForCode='',resendUntil=0,limitTimer,currentUser=null
+let currentUser=null
 const emptyDB=()=>({printers:[],materials:[],products:[],orders:[],settings:{tax:0,markup:100}})
 function dataError(e){
   if(e?.code==='23505')return Error(conflict)
   if(e?.code==='23514'||e?.status===413)return Error('Данные слишком велики или имеют неверный формат.')
-  if(e?.code==='42501'||e?.code==='PGRST301'||e?.code==='PGRST303')return Error('Сеанс истёк. Войдите по коду ещё раз.')
+  if(e?.code==='42501'||e?.code==='PGRST301'||e?.code==='PGRST303')return Error('Сеанс истёк. Войдите ещё раз.')
   return Error('Не удалось связаться с базой. Проверьте подключение и повторите попытку.')
 }
 async function loadWorkspace(user){
   const {data:row,error:e}=await cloud.from(workspaceTable).select('version,data').eq('user_id',user.id).maybeSingle()
   if(e)throw dataError(e)
-  if(currentUser?.id!==user.id)return
+  if(currentUser!==user)return
   modal.close()
   query='';filter='all'
   start({email:user.email,version:row?.version||0,data:row?.data||emptyDB()})
@@ -43,117 +43,159 @@ function account(){
   popup('Личный кабинет',`<h3>${esc(auth.email)}</h3><p>Данные хранятся в облаке. При обновлении или закрытии страницы нужно будет войти снова.</p>
     ${btn('refresh','Обновить данные','reset','pick-row')}${btn('rates','Настройки расчёта','adjust','pick-row')}${btn('logout','Выйти из кабинета','logout','pick-row')}`)
 }
-function otpMessage(e){
-  if(e?.status===429||e?.code==='over_email_send_rate_limit')return 'Слишком много запросов. Попробуйте позже.'
-  if(e?.code==='email_address_not_authorized'||e?.message?.includes('not authorized'))return 'Почтовый сервис пока не разрешает отправку на этот адрес. Обратитесь к владельцу приложения.'
-  if(e?.code==='otp_expired'||e?.code==='otp_disabled'||e?.message?.includes('expired'))return 'Код неверный или уже истёк. Проверьте последнее письмо или запросите новый код.'
+const authReturn='https://asya-l.github.io/sloy/'
+const expiredLink='Ссылка недействительна или устарела. Запросите новое письмо.'
+function authMessage(e){
+  if(e?.status===429)return 'Слишком много попыток. Подождите немного и попробуйте ещё раз.'
+  if(e?.code==='email_address_not_authorized'||/not authorized/i.test(e?.message))return 'Отправка писем на этот адрес пока недоступна. Если у вас есть подтверждённый аккаунт «Читалки», войдите с его паролем.'
+  if(e?.code==='invalid_credentials'||/invalid login credentials/i.test(e?.message))return 'Почта или пароль не подошли. Проверьте адрес и раскладку клавиатуры.'
+  if(e?.code==='email_not_confirmed'||/email not confirmed/i.test(e?.message))return 'Сначала подтвердите адрес по ссылке из письма.'
+  if(e?.code==='weak_password')return 'Выберите более длинный пароль с буквами и цифрами.'
+  if(e?.code==='same_password')return 'Новый пароль должен отличаться от прежнего.'
   if(e?.code==='email_address_invalid')return 'Проверьте адрес электронной почты.'
-  if(e?.status>=500)return 'Почтовый сервис недоступен. Повторите позже.'
-  return emailForCode?'Не удалось проверить код. Проверьте подключение и повторите попытку.':'Не удалось отправить код. Проверьте почту и подключение.'
+  if(e?.code==='user_already_exists')return 'Попробуйте войти или восстановить пароль.'
+  if(e?.code==='signup_disabled')return 'Регистрация сейчас закрыта. Войдите в существующий аккаунт.'
+  if(e?.status>=500)return 'Сервис временно недоступен. Попробуйте позже.'
+  return 'Не удалось выполнить запрос. Проверьте подключение и повторите попытку.'
 }
-function cooldown(){
-  const el=$('#resend')
-  if(!el)return clearInterval(limitTimer)
-  const left=Math.ceil((resendUntil-Date.now())/1000)
-  el.disabled=left>0
-  el.textContent=left>0?`Новый код через ${left} с`:'Отправить ещё раз'
-  if(left<=0)clearInterval(limitTimer)
+function passwordField(mode){
+  const login=mode==='login'
+  return `<div class="field">
+    <div class="line"><label for="password">${mode==='reset'?'Новый пароль':'Пароль'}</label>
+    ${login?btn('access-mode','Забыли пароль?','','link','data-key="forgot"'):''}</div>
+    <div class="control password-control">
+      <input id="password" type="password" required autocomplete="${login?'current-password':'new-password'}"
+        ${login?'placeholder="Введите пароль"':'minlength="6" placeholder="Минимум 6 символов"'} autocapitalize="off" spellcheck="false">
+      ${ib('show-password','Показать пароль','eye','aria-controls="password"')}
+    </div>
+  </div>`
 }
-function gate(message='',prefill=''){
-  document.title='Слой · Вход в мастерскую'
+function togglePassword(el){
+  const input=$('#password'),show=input.type==='password'
+  input.type=show?'text':'password'
+  el.title=show?'Скрыть пароль':'Показать пароль'
+  el.setAttribute('aria-label',el.title)
+  el.innerHTML=icon(show?'eyeOff':'eye',18)
+}
+function gate(mode='login',prefill='',message='',note=''){
+  const [title,description,label]={
+    login:['Вход в мастерскую','Подойдут почта и пароль от «Читалки».','Войти'],
+    signup:['Создать аккаунт','Один аккаунт для «Слоя» и «Читалки». Письма для подтверждения почты пока получают только участники команды проекта.','Зарегистрироваться'],
+    forgot:['Восстановить пароль','Укажите почту аккаунта. Ссылку для смены пароля пока могут получить только участники команды проекта.','Отправить ссылку'],
+    reset:['Смена пароля',`Новый пароль для ${prefill} будет действовать и в «Читалке».`,'Сохранить пароль'],
+    retry:['Открыть мастерскую','Повторите загрузку ваших данных.','Повторить']
+  }[mode]
+  document.title='Слой · '+title
   modal.close()
   modal.replaceChildren()
-  clearInterval(limitTimer)
-  $('#header').innerHTML=''
+  $('#header').replaceChildren()
   $('#header').hidden=true
   $('#footer').hidden=true
   $('#footer').replaceChildren()
+  const link=mode==='login'?`Нет аккаунта? ${btn('access-mode','Зарегистрироваться','','link','data-key="signup"')}`:
+    mode==='retry'||mode==='reset'?btn('logout','Выйти','logout','link'):btn('access-mode','Вернуться ко входу','','link','data-key="login"')
   $('#main').innerHTML=`<section class="gate">
     <article class="card gate-card">
       <div class="gate-art" aria-hidden="true"></div>
       <div class="gate-body">
         <div class="brand"><img src="./assets/logo.svg" alt="" width="43" height="43">Слой</div>
-        <h1>${currentUser?'Открыть мастерскую':emailForCode?'Проверьте почту':'Вход в мастерскую'}</h1>
-        <p>${currentUser?'Повторите загрузку ваших данных.':emailForCode?`Введите одноразовый код из письма на <b>${esc(emailForCode)}</b>.`:'Рассчитывайте стоимость 3D-печати и ведите заказы с любого устройства.'}</p>
-        <form id="access" autocomplete="off">
-          ${currentUser?'':emailForCode?
-            field('Код из письма','code','','',{type:'text',placeholder:'Введите код',attr:'required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" minlength="6" maxlength="10"'}):
-            field('Электронная почта','email',prefill,'',{type:'email',placeholder:'name@example.com',attr:'required maxlength="254" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false"'})}
-          <button type="submit" class="btn solid full">${currentUser?'Обновить':emailForCode?'Войти':'Получить код'}${icon('right',18)}</button>
+        <h1>${title}</h1>
+        <p>${esc(description)}</p>
+        <form id="access" method="post" data-mode="${mode}">
+          ${note?`<div class="login-note" role="status">${esc(note)}</div>`:''}
+          ${['login','signup','forgot'].includes(mode)?
+            field('Электронная почта','email',prefill,'',{type:'email',placeholder:'name@example.com',attr:'required maxlength="254" inputmode="email" autocomplete="username" autocapitalize="off" spellcheck="false"'}):''}
+          ${['login','signup','reset'].includes(mode)?passwordField(mode):''}
           <div class="login-error" role="alert" ${message?'':'hidden'}>${esc(message)}</div>
-          ${currentUser?btn('logout','Выйти','logout','link'):emailForCode?`<div class="line">${btn('change-email','Другая почта','','link')}${btn('resend','Новый код','','link','id="resend"')}</div>`:
-            '<small>Вход и регистрация по одноразовому коду. Пароль не нужен.</small>'}
+          <button type="submit" class="btn solid full">${label}${icon('right',18)}</button>
+          <div class="access-links">${link}</div>
         </form>
       </div>
     </article>
     </section>`
-  if(!mailReady){
-    $('#email').disabled=true
-    $('#access button').disabled=true
-    $('#access small').textContent='Отправка кодов пока не подключена. Вход временно недоступен.'
-  }
-  if(emailForCode&&!currentUser){
-    $('#code').focus()
-    limitTimer=setInterval(cooldown,1000);cooldown()
-  }
 }
 function locked(message=''){
   currentUser=null
-  emailForCode=''
   auth={}
   db=d=params=orderForm=editing=null
   query=''
   $('#toast').textContent=''
   $('#toast').classList.remove('visible')
-  gate(message)
+  gate('login','',message)
 }
 async function logout(){
-  if(!currentUser)return
   locked()
+  $$('#access input,#access button').forEach(el=>el.disabled=true)
   try{await cloud.auth.signOut({scope:'local'})}finally{location.replace(location.pathname)}
 }
-async function handleAccess(resend=false){
+async function openWorkspace(user){
+  currentUser=user
+  const pass=$('#password')
+  if(pass)pass.value=''
+  try{await loadWorkspace(user)}catch(e){
+    if(currentUser===user)gate('retry','',e.message)
+  }
+}
+async function handleAccess(){
   const form=$('#access')
-  if(!mailReady||!form||form.dataset.sending)return
+  if(!form||form.dataset.sending)return
+  const mode=form.dataset.mode
   const feedback=$('.login-error',form)
   const submit=$('button[type="submit"]',form)
   const label=submit.innerHTML
+  const email=$('#email',form)?.value.trim().toLowerCase()
+  const password=$('#password',form)?.value
   form.dataset.sending='1'
   feedback.hidden=true
-  $$('button',form).forEach(b=>b.disabled=true)
-  clearInterval(limitTimer)
+  $('.login-note',form)?.remove()
+  $$('button,input',form).forEach(b=>b.disabled=true)
+  submit.textContent=({login:'Входим…',signup:'Создаём аккаунт…',forgot:'Отправляем…',reset:'Сохраняем…',retry:'Загружаем…'})[mode]
   try{
-    if(currentUser)return await loadWorkspace(currentUser)
-    if(!emailForCode||resend){
-      const email=resend?emailForCode:$('#email').value.trim().toLowerCase()
-      submit.textContent='Отправляем код…'
-      const {error:e}=await cloud.auth.signInWithOtp({email,options:{shouldCreateUser:true,emailRedirectTo:'https://asya-l.github.io/sloy/'}})
-      if(e)throw Error(otpMessage(e))
-      emailForCode=email
-      resendUntil=Date.now()+60000
-      gate()
-    }else{
-      const token=$('#code').value.trim()
-      submit.textContent='Проверяем код…'
-      const {data,error:e}=await cloud.auth.verifyOtp({email:emailForCode,token,type:'email'})
-      if(e||!data?.session||!data.user?.email)throw Error(otpMessage(e))
-      currentUser=data.user
-      emailForCode=''
-      try{await loadWorkspace(currentUser)}catch(e){gate(e.message)}
+    if(mode==='retry')return await openWorkspace(currentUser)
+    if(mode==='forgot'){
+      const {error}=await cloud.auth.resetPasswordForEmail(email,{redirectTo:authReturn})
+      if(error)throw error
+      return gate('login',email,'','Если аккаунт существует, на почту придёт ссылка для смены пароля. Проверьте также папку «Спам».')
     }
+    if(mode==='reset'){
+      const {data,error}=await cloud.auth.updateUser({password})
+      if(error||!data?.user?.email)throw error
+      if(!form.isConnected)return
+      notify('Пароль изменён')
+      return await openWorkspace(data.user)
+    }
+    const signup=mode==='signup'
+    const {data,error}=signup?
+      await cloud.auth.signUp({email,password,options:{emailRedirectTo:authReturn}}):
+      await cloud.auth.signInWithPassword({email,password})
+    if(error)throw error
+    if(signup&&!data?.session)return gate('login',email,'','Проверьте почту и подтвердите регистрацию по ссылке. Если аккаунт уже есть, войдите с прежним паролем.')
+    if(!data?.session||!data.user?.email)throw Error()
+    if(form.isConnected)await openWorkspace(data.user)
   }catch(e){
-    feedback.textContent=e.name==='TypeError'?'Проверьте подключение к интернету.':e.message
+    feedback.textContent=authMessage(e)
     feedback.hidden=false
   }finally{
     delete form.dataset.sending
     submit.innerHTML=label
-    $$('button',form).forEach(b=>b.disabled=false)
-    if(form.isConnected&&emailForCode){limitTimer=setInterval(cooldown,1000);cooldown()}
+    $$('button,input',form).forEach(b=>b.disabled=false)
   }
 }
+async function initAccess(){
+  if(!authLink)return gate()
+  try{
+    const {data,error}=await cloud.auth.getSession()
+    const user=data?.session?.user
+    if(error||!user?.email)return locked(expiredLink)
+    if(authLink==='recovery')return gate('reset',user.email)
+    // После подтверждения почты пользователь сам входит в нужную мастерскую.
+    await cloud.auth.signOut({scope:'local'})
+    gate('login',user.email,'','Почта подтверждена. Войдите с паролем, который указали при регистрации.')
+  }catch{locked(expiredLink)}
+  finally{history.replaceState(null,'',location.pathname)}
+}
 cloud.auth.onAuthStateChange(event=>{
-  if(event==='SIGNED_OUT'&&currentUser)locked('Сеанс завершён. Войдите снова.')
+  if(event==='SIGNED_OUT'&&(currentUser||$('#access')?.dataset.mode==='reset'))locked('Сеанс завершён. Войдите снова.')
 })
 window.addEventListener('pageshow',event=>{if(event.persisted)location.reload()})
-window.addEventListener('pagehide',()=>{if(currentUser)locked()})
-
+window.addEventListener('pagehide',()=>{locked()})
