@@ -27,6 +27,8 @@ async function handleClick(el){
       input.value=Math.min(99999,Math.max(1,Math.trunc(num(input.value))+(a==='inc'?1:-1)))
       input.dispatchEvent(new Event('input',{bubbles:true}));return
     }
+    case 'add-supply':return changeSupplies()
+    case 'drop-supply':return changeSupplies(i)
     case 'add-part':
       d.parts.push({material:(db.materials.find(t=>!d.parts.some(p=>p.material===t.id))||db.materials[0]).id,g:0})
       renderCalc();$('#g'+(d.parts.length-1)).select();return
@@ -129,7 +131,7 @@ document.addEventListener('change',ev=>{
 })
 document.addEventListener('focusin',ev=>{
   const el=ev.target
-  if(el.dataset.number&&el.value==='0')el.select()
+  if(el.dataset.number&&(el.value==='0'||el.dataset.supply==='qty'))el.select()
 })
 document.addEventListener('focusout',ev=>{
   const el=ev.target

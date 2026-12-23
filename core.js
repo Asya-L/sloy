@@ -13,6 +13,10 @@ function moveConsumablesToProducts(db){
   for(const item of db.products)item.cons??=legacy.get(item.printer)??0
   for(const printer of db.printers)delete printer.cons
 }
+const newSupply=(price=0)=>({name:'',qty:1,price})
+const lineCost=item=>num(item.qty)*num(item.price)
+// В прежних расчётах есть только общая сумма за изделие.
+const suppliesCost=item=>Array.isArray(item.supplies)?sum(item.supplies,lineCost):num(item.cons)
 function price(d,db) {
   const p=db.printers.find(x=>x.id===d.printer)
   const hours=num(d.h)+num(d.m)/60
@@ -20,7 +24,7 @@ function price(d,db) {
   const plastic=sum(d.parts,x=>num(x.g)*gramPrice(db.materials.find(t=>t.id===x.material)))
   const electric=p?hours*energy(p):0
   const depreciation=p?hours*wear(p):0
-  const consumables=num(d.cons)
+  const consumables=suppliesCost(d)
   const misc=num(d.extra)+num(d.work)*num(d.rate)/60
   const unit=plastic+electric+depreciation+(consumables+misc)
   return {unit,total:unit*qty,breakdown:[plastic,electric,depreciation,consumables,misc].map(v=>v*qty)}

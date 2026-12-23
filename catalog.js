@@ -141,6 +141,8 @@ async function removeItem(id){
 async function storeItem(asNew){
   checkDraft()
   const x=copy(d)
+  // Общая сумма нужна и для открытия изделия в прежней версии.
+  x.cons=suppliesCost(x)
   if(asNew){delete x.id;delete x.orig}
   x.id=x.id||uid()
   if(!await save(next=>{
