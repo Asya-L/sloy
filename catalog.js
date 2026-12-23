@@ -28,7 +28,7 @@ function card(x){
   const detail=(label,value)=>`<div class="line detail"><span>${label}</span><b>${value}</b></div>`
   const calc=btn('use','В расчёт','calc','btn pale',attrs)
   if(page==='printer')return `<article class="card">${heading}<div class="big">${money(energy(x)+wear(x))} <small>/ ч</small></div>
-    ${detail('Стоимость',money(x.price))}${detail('Ресурс',fmt(x.life)+' ч')}${detail('Износ за час',money(wear(x)))}${detail('Электричество за час',money(energy(x)))}${detail('Расходники за шт.',money(x.cons))}
+    ${detail('Стоимость',money(x.price))}${detail('Ресурс',fmt(x.life)+' ч')}${detail('Износ за час',money(wear(x)))}${detail('Электричество за час',money(energy(x)))}
     <div class="bottom">${calc}</div></article>`
   if(page==='spool')return `<article class="card">${heading}<div class="big">${perGram(x)}</div>${x.lots.map((l,i)=>detail('Партия '+(i+1)+' · '+fmt(l.weight)+' г',money(l.price))).join('')}
     ${x.lots.length>1?detail('Всего '+fmt(sum(x.lots,l=>l.weight))+' г',money(sum(x.lots,l=>l.price))):''}
@@ -63,7 +63,7 @@ function updatePick(q){
 }
 function editor(type,item,idx=null,buy=false){
   editing={type,item,idx}
-  const defaultP={name:'',price:0,life:4500,energyMode:'power',hourly:0,power:0,tariff:0,cons:0}
+  const defaultP={name:'',price:0,life:4500,energyMode:'power',hourly:0,power:0,tariff:0}
   const x=copy(item||(type==='printer'?defaultP:{name:'',color:'#9acbbc',lots:[{weight:1000,price:0}]}))
   if(buy)x.lots.push({weight:1000,price:0})
   const energyModes=[{id:'power',name:'По мощности и тарифу'},{id:'hour',name:'Фиксированная цена за час'}]
@@ -71,8 +71,7 @@ function editor(type,item,idx=null,buy=false){
   if(type==='printer'){
     fields+=`<div class="two">${field('Стоимость принтера','price',x.price,'₽')}${field('Ресурс','life',x.life,'ч')}</div>${select('Электричество','energy-mode',energyModes,x.energyMode,icon('bolt',18))}
       <div id="power-fields" class="two" ${x.energyMode==='power'?'':'hidden'}>${field('Средняя мощность','power',x.power,'Вт')}${field('Тариф за кВт·ч','tariff',x.tariff,'₽')}</div>
-      <div id="hour-field" ${x.energyMode==='hour'?'':'hidden'}>${field('Электричество за час','hourly',x.hourly,'₽')}</div>
-      ${field('Расходники на одно изделие','cons',x.cons,'₽')}`
+      <div id="hour-field" ${x.energyMode==='hour'?'':'hidden'}>${field('Электричество за час','hourly',x.hourly,'₽')}</div>`
   }else{
     fields+=`<label class="line">Цвет филамента<input id="color" type="color" value="${cleanColor(x.color)}"></label>
       <div id="lots">${x.lots.map(lotRow).join('')}</div>${btn('add-lot','Добавить закупку','plus','link')}`
@@ -92,7 +91,7 @@ function readEditor(strict){
   const read=(el,min=0)=>strict?readNumber(el,1e9,min):num(el.value)
   if(type==='printer'){
     data.energyMode=$('#energy-mode').value
-    for(const id of ['price','life','power','tariff','hourly','cons']){
+    for(const id of ['price','life','power','tariff','hourly']){
       data[id]=read($('#'+id),id==='life'?.01:0)
     }
   }else{

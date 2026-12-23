@@ -3,7 +3,7 @@ function rates(){
   popup('Настройки расчёта',`<form id="settings">
     <div class="two">${field('Наценка','pref-markup',db.settings.markup,'%')}${field('Налог','pref-tax',db.settings.tax,'%')}</div>
     <p>Эти значения будут подставляться в новые расчёты. Налог считается от цены продажи. Ставки можно изменить для отдельного заказа.</p>
-    <p>Тариф на электричество и расходники задаются в карточке принтера.</p>
+    <p>Тариф на электричество задайте в карточке принтера. Расходники укажите в калькуляторе для каждого изделия.</p>
     ${btn('page','К принтерам','printer','link','data-key="printer"')}<button class="btn solid full">Сохранить</button></form>`)
 }
 async function handleClick(el){

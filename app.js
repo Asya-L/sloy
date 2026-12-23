@@ -56,12 +56,13 @@ function start(data){
   auth={email:data.email,version:data.version}
   $('#header').hidden=false
   db=data.data
+  moveConsumablesToProducts(db)
   page='calc'
   newDraft(db.products[0])
   render()
 }
 function newDraft(product){
-  d=product?copy(product):{name:'',qty:1,printer:db.printers[0]?.id||'',h:0,m:0,parts:[{g:0,material:db.materials[0]?.id||''}],extra:0,work:0,rate:0}
+  d=product?copy(product):{name:'',qty:1,printer:db.printers[0]?.id||'',h:0,m:0,parts:[{g:0,material:db.materials[0]?.id||''}],cons:0,extra:0,work:0,rate:0}
   params={...db.settings,paid:''}
   advanced=!!(d.extra||d.work)
 }
@@ -104,6 +105,7 @@ function renderCalc(){
       <div class="division"></div>
       <div class="line section"><h3>${icon('spool',21)}Филамент на 1 шт.</h3>${firstMaterial?btn('add-part','Ещё материал','plus','link'):''}</div>
       ${parts}
+      ${field(icon('layers',20)+'Расходники','cons',d.cons,'₽/шт.',{cls:'pair consumables',attr:'aria-label="Расходники за штуку"'})}
       <details id="extras" ${advanced?'open':''}><summary><span>${icon('plus',18)}Дополнительные расходы</span>${icon('down',17)}</summary>
         <div class="extras">${field('Фурнитура, упаковка','extra',d.extra,'₽/шт.')}${field('Ручная работа','work',d.work,'мин/шт.')}${field('Ставка','rate',d.rate,'₽/ч')}</div></details>
       <div class="form-actions">${btn('store-item',d.id?'Сохранить изменения':'Сохранить изделие','save','btn pale')}${d.id?btn('copy-item','Сохранить как новое','','link'):''}</div>
@@ -130,14 +132,14 @@ function renderCalc(){
 function addInline(type,label,i=0){
   return `<div class="field"><span>${label}</span>${btn('inline','Добавить '+names[type],'plus','inline',`data-key="${type}" data-index="${i}"`)}</div>`
 }
-const costNames=['Филамент','Электроэнергия','Износ принтера','Расходники и прочее']
-const colors=['#ec9c98','#80b8d7','#6bb5a4','#e9c374']
+const costNames=['Филамент','Электроэнергия','Износ принтера','Расходники','Дополнительные расходы']
+const colors=['#ec9c98','#80b8d7','#6bb5a4','#e9c374','#ac9bce']
 function updateTotals(){
   const {total,unit,breakdown}=price(d,db)
   $('#cost').textContent=money(total)
   $('#cost').classList.toggle('long',total>=100000)
   $('#unit-price').textContent=d.qty>1?`${money(unit)} за 1 шт.  ×  ${d.qty}`:'за 1 изделие'
-  $('#breakdown').innerHTML=breakdown.map((part,i)=>`<div class="line detail"><span><i class="dot" style="background:${colors[i]}"></i>${costNames[i]}</span><b>${money(part)}</b></div>`).join('')
+  $('#breakdown').innerHTML=breakdown.map((part,i)=>i===4&&!part?'':`<div class="line detail"><span><i class="dot" style="background:${colors[i]}"></i>${costNames[i]}</span><b>${money(part)}</b></div>`).join('')
   let pos=0
   const arcs=breakdown.map((part,i)=>{
     if(!total||!part)return ''
@@ -175,7 +177,7 @@ function checkDraft(withSale=false){
     if(!lookup('spool',v.material))throw Error('Сначала добавьте материал.')
     readNumber($('#g'+i),1e7,.001)
   })
-  for(const id of ['extra','rate','work'])if($('#'+id).value!=='')readNumber($('#'+id))
+  for(const id of ['cons','extra','rate','work'])if($('#'+id).value!=='')readNumber($('#'+id))
   if(withSale)validateSale('')
 }
 function validateSale(pref){
@@ -192,7 +194,7 @@ function updateCalcInput(el){
   else if(key==='hours')d.h=value
   else if(key==='minutes')d.m=value
   else if(/^g\d+$/.test(key))d.parts[el.dataset.index].g=value
-  else if(['extra','work','rate'].includes(key))d[key]=value
+  else if(['cons','extra','work','rate'].includes(key))d[key]=value
   else return
   updateTotals()
 }

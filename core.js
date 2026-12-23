@@ -6,6 +6,13 @@ const gramPrice = mat => mat && sum(mat.lots,l=>l.weight)>0
   ? sum(mat.lots,l=>l.price)/sum(mat.lots,l=>l.weight) : 0
 const energy = p=>p.energyMode==='hour'?p.hourly:p.power*p.tariff/1000
 const wear = p=>p.life>0?p.price/p.life:0
+// В старых кабинетах расходники задавались для принтера. Один раз переносим
+// сумму в каждое изделие при загрузке, сохраняя и явно указанный ноль.
+function moveConsumablesToProducts(db){
+  const legacy=new Map(db.printers.map(p=>[p.id,num(p.cons)]))
+  for(const item of db.products)item.cons??=legacy.get(item.printer)??0
+  for(const printer of db.printers)delete printer.cons
+}
 function price(d,db) {
   const p=db.printers.find(x=>x.id===d.printer)
   const hours=num(d.h)+num(d.m)/60
@@ -13,9 +20,10 @@ function price(d,db) {
   const plastic=sum(d.parts,x=>num(x.g)*gramPrice(db.materials.find(t=>t.id===x.material)))
   const electric=p?hours*energy(p):0
   const depreciation=p?hours*wear(p):0
-  const misc=(p?p.cons:0)+num(d.extra)+num(d.work)*num(d.rate)/60
-  const unit=plastic+electric+depreciation+misc
-  return {unit,total:unit*qty,breakdown:[plastic,electric,depreciation,misc].map(v=>v*qty)}
+  const consumables=num(d.cons)
+  const misc=num(d.extra)+num(d.work)*num(d.rate)/60
+  const unit=plastic+electric+depreciation+(consumables+misc)
+  return {unit,total:unit*qty,breakdown:[plastic,electric,depreciation,consumables,misc].map(v=>v*qty)}
 }
 function sale(cost,params) {
   const suggested=round(cost*(1+num(params.markup)/100))
