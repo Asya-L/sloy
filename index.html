@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5eee5">
+  <title>Слой · Вход в мастерскую</title>
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://lvdjvywgqzkovbmwytbe.supabase.co; script-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <link rel="icon" href="./assets/logo.svg">
+  <link rel="preload" href="./assets/onest-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./vendor/supabase-2.121.0.js"></script>
+  <script defer src="./client.js"></script>
+  <script defer src="./core.js"></script>
+  <script defer src="./icons.js"></script>
+  <script defer src="./app.js"></script>
+  <script defer src="./catalog.js"></script>
+  <script defer src="./orders.js"></script>
+  <script defer src="./cloud.js"></script>
+  <script defer src="./events.js"></script>
+</head>
+<body>
+  <header hidden id="header" class="wrap"></header>
+  <main id="main" class="wrap"><p class="loading">Открываем мастерскую…</p></main>
+  <footer hidden class="wrap" id="footer"></footer>
+  <dialog id="modal" aria-labelledby="modal-heading"></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <noscript>Для работы приложения включите JavaScript в браузере.</noscript>
+</body>
+</html>
